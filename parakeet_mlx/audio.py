@@ -156,7 +156,7 @@ def stft(
     x = _pad(x, padding, pad_mode)
 
     strides = [hop_length, 1]
-    t = (x.size - win_length + hop_length) // hop_length
+    t = (x.size - n_fft + hop_length) // hop_length
     shape = [t, n_fft]
     x = mx.as_strided(x, shape=shape, strides=strides)
     return mx.fft.rfft(x * window)
