@@ -226,6 +226,10 @@ class BaseParakeet(nn.Module):
             else:
                 all_tokens = chunk_result.tokens
 
+            # Any later window would contain only already decoded overlap.
+            if end == len(audio_data):
+                break
+
         result = sentences_to_result(
             tokens_to_sentences(all_tokens, decoding_config.sentence)
         )
