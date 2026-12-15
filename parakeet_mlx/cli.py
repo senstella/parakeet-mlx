@@ -498,6 +498,7 @@ def transcribe(
                         output_filepath = output_dir / output_filename
 
                     try:
+                        output_filepath.parent.mkdir(parents=True, exist_ok=True)
                         with open(output_filepath, "w", encoding="utf-8") as f:
                             f.write(output_content)
                         if verbose:
