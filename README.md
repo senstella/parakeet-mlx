@@ -114,6 +114,17 @@ parakeet-mlx audio.mp3 --output-format all
 ```
 
 
+When input files in different directories have the same name, the default
+`{filename}` template can overwrite an earlier transcript in the output directory.
+Add `{index}` to keep the files separate within a batch:
+
+```bash
+parakeet-mlx long/take.wav short/take.wav --output-format srt --output-dir captions --output-template '{index}-{filename}'
+```
+
+This writes `captions/1-take.srt` and `captions/2-take.srt`. The index restarts
+for each invocation, so use a different output directory to keep previous batches.
+
 ## Python API Quick Start
 
 Transcribe a file:
