@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import mlx.core as mx
+import mlx.nn as nn
 from dacite import from_dict
 from huggingface_hub import hf_hub_download
 from mlx.utils import tree_flatten, tree_unflatten
@@ -77,11 +78,26 @@ def from_pretrained(
         config = json.load(f)
 
     model = from_config(config)
+
+    quantization = config.get("quantization")
+    if quantization is not None:
+        # some models only quantize the encoder, so follow what the weights have
+        weights: dict = mx.load(weight)  # type: ignore
+        nn.quantize(
+            model,
+            group_size=quantization["group_size"],
+            bits=quantization["bits"],
+            class_predicate=lambda path, _: f"{path}.scales" in weights,
+        )
+
     model.load_weights(weight)
 
-    # cast dtype
+    # cast dtype (quantized weights are packed integers, leave them as is)
     curr_weights = dict(tree_flatten(model.parameters()))
-    curr_weights = [(k, v.astype(dtype)) for k, v in curr_weights.items()]
+    curr_weights = [
+        (k, v.astype(dtype) if mx.issubdtype(v.dtype, mx.floating) else v)
+        for k, v in curr_weights.items()
+    ]
     model.update(tree_unflatten(curr_weights))
 
     return model
