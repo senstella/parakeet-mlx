@@ -5,6 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
+import mlx.core as mx
 import typer
 from mlx.core import bfloat16, float32
 from rich import print
@@ -351,6 +352,14 @@ def transcribe(
             envvar="PARAKEET_CACHE_DIR",
         ),
     ] = None,
+    mlx_cache_limit: Annotated[
+        Optional[int],
+        typer.Option(
+            min=0,
+            help="Limit of the memory MLX keeps for reuse in MB (reduces peak memory usage). If not specified, uses MLX's default",
+            envvar="PARAKEET_MLX_CACHE_LIMIT",
+        ),
+    ] = None,
     version: Annotated[
         Optional[bool],
         typer.Option(
@@ -364,6 +373,15 @@ def transcribe(
     """
     Transcribe audio files using Parakeet MLX models.
     """
+    if mlx_cache_limit is not None:
+        # older MLX versions only have it under mx.metal
+        set_cache_limit = (
+            mx.set_cache_limit
+            if hasattr(mx, "set_cache_limit")
+            else mx.metal.set_cache_limit
+        )
+        set_cache_limit(mlx_cache_limit * 1024 * 1024)
+
     if verbose:
         print(f"Loading model: [bold cyan]{model}[/bold cyan]...")
 
