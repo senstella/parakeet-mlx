@@ -100,6 +100,10 @@ parakeet-mlx <audio_files> [OPTIONS]
 - `--cache-dir` (default: None, env: `PARAKEET_CACHE_DIR`)
   - Directory for HuggingFace model cache. If not specified, uses HF's default cache location [(~/.cache/huggingface or values you set in `HF_HOME` or `HF_HUB_CACHE` which is essentially `$HF_HOME/hub`)](https://huggingface.co/docs/huggingface_hub/guides/manage-cache)
 
+- `--mlx-cache-limit` (default: None, env: `PARAKEET_MLX_CACHE_LIMIT`)
+  - Limit of the memory MLX keeps for reuse in MB, `0` to disable the reuse. If not specified, uses MLX's default
+  - Lower it (e.g. `512`) to reduce peak memory usage. In Python, call `mx.set_cache_limit(512 * 1024 * 1024)` instead
+
 ## Examples
 
 ```bash
