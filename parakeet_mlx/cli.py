@@ -1,6 +1,7 @@
 import datetime
 import json
 import re
+from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
@@ -69,6 +70,25 @@ def to_txt(result: AlignedResult) -> str:
     return result.text.strip()
 
 
+def _highlighted_cues(
+    sentence: AlignedSentence, tag: str
+) -> Iterator[tuple[float, float, str]]:
+    # Keep offsets in the original token text, including skipped whitespace.
+    text = "".join(token.text for token in sentence.tokens)
+    offset = 0
+    for i, token in enumerate(sentence.tokens):
+        start = offset
+        offset += len(token.text)
+        word = token.text.strip()
+        if not word:
+            continue
+
+        highlighted = token.text.replace(word, f"<{tag}>{word}</{tag}>")
+        line = (text[:start] + highlighted + text[offset:]).strip()
+        end = token.end if i == len(sentence.tokens) - 1 else sentence.tokens[i + 1].start
+        yield token.start, end, line
+
+
 def to_srt(result: AlignedResult, highlight_words: bool = False) -> str:
     """
     Format transcription result as an SRT file.
@@ -77,27 +97,9 @@ def to_srt(result: AlignedResult, highlight_words: bool = False) -> str:
     entry_index = 1
     if highlight_words:
         for sentence in result.sentences:
-            for i, token in enumerate(sentence.tokens):
-                if not token.text.strip():
-                    continue
-                start_time = format_timestamp(token.start, decimal_marker=",")
-                end_time = format_timestamp(
-                    token.end
-                    if i == len(sentence.tokens) - 1
-                    else sentence.tokens[i + 1].start,
-                    decimal_marker=",",
-                )
-
-                text = ""
-                for j, inner_token in enumerate(sentence.tokens):
-                    if i == j:
-                        text += inner_token.text.replace(
-                            inner_token.text.strip(),
-                            f"<u>{inner_token.text.strip()}</u>",
-                        )
-                    else:
-                        text += inner_token.text
-                text = text.strip()
+            for start, end, text in _highlighted_cues(sentence, "u"):
+                start_time = format_timestamp(start, decimal_marker=",")
+                end_time = format_timestamp(end, decimal_marker=",")
 
                 srt_content.append(f"{entry_index}")
                 srt_content.append(f"{start_time} --> {end_time}")
@@ -126,27 +128,9 @@ def to_vtt(result: AlignedResult, highlight_words: bool = False) -> str:
     vtt_content = ["WEBVTT", ""]
     if highlight_words:
         for sentence in result.sentences:
-            for i, token in enumerate(sentence.tokens):
-                if not token.text.strip():
-                    continue
-                start_time = format_timestamp(token.start, decimal_marker=".")
-                end_time = format_timestamp(
-                    token.end
-                    if i == len(sentence.tokens) - 1
-                    else sentence.tokens[i + 1].start,
-                    decimal_marker=".",
-                )
-
-                text_line = ""
-                for j, inner_token in enumerate(sentence.tokens):
-                    if i == j:
-                        text_line += inner_token.text.replace(
-                            inner_token.text.strip(),
-                            f"<b>{inner_token.text.strip()}</b>",
-                        )
-                    else:
-                        text_line += inner_token.text
-                text_line = text_line.strip()
+            for start, end, text_line in _highlighted_cues(sentence, "b"):
+                start_time = format_timestamp(start, decimal_marker=".")
+                end_time = format_timestamp(end, decimal_marker=".")
 
                 vtt_content.append(f"{start_time} --> {end_time}")
                 vtt_content.append(text_line)
