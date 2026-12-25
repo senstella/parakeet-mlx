@@ -125,6 +125,23 @@ def _force_monotonic(tokens: list[AlignedToken]) -> list[AlignedToken]:
     return result
 
 
+def _merge_short_overlap(
+    a: list[AlignedToken], b: list[AlignedToken], overlap_duration: float
+) -> list[AlignedToken]:
+    # A single shared word can straddle the cutoff in both chunks.
+    if (
+        a[-1].id == b[0].id
+        and a[-1].start < b[0].end
+        and abs(a[-1].start - b[0].start) < overlap_duration / 2
+    ):
+        return _force_monotonic(a + b[1:])
+
+    cutoff_time = (a[-1].end + b[0].start) / 2
+    return [t for t in a if t.end <= cutoff_time] + [
+        t for t in b if t.start >= cutoff_time
+    ]
+
+
 def merge_longest_contiguous(
     a: list[AlignedToken],
     b: list[AlignedToken],
@@ -146,10 +163,7 @@ def merge_longest_contiguous(
     enough_pairs = len(overlap_a) // 2
 
     if len(overlap_a) < 2 or len(overlap_b) < 2:
-        cutoff_time = (a_end_time + b_start_time) / 2
-        return [t for t in a if t.end <= cutoff_time] + [
-            t for t in b if t.start >= cutoff_time
-        ]
+        return _merge_short_overlap(a, b, overlap_duration)
 
     best_contiguous = []
     for i in range(len(overlap_a)):
@@ -225,10 +239,7 @@ def merge_longest_common_subsequence(
     overlap_b = [token for token in b if token.start < a_end_time + overlap_duration]
 
     if len(overlap_a) < 2 or len(overlap_b) < 2:
-        cutoff_time = (a_end_time + b_start_time) / 2
-        return [t for t in a if t.end <= cutoff_time] + [
-            t for t in b if t.start >= cutoff_time
-        ]
+        return _merge_short_overlap(a, b, overlap_duration)
 
     dp = [[0 for _ in range(len(overlap_b) + 1)] for _ in range(len(overlap_a) + 1)]
 
