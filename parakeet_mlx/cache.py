@@ -139,18 +139,14 @@ class RotatingConformerCache(ConformerCache):
         if self.conv is None:
             self.conv = mx.zeros((B, padding, D), x.dtype)
 
-        if S > self.cache_drop_size:
-            tokens_to_cache = min(padding, S - self.cache_drop_size)
-            cache_update = x[:, S - tokens_to_cache : S, :]
-
-            if tokens_to_cache < padding:
-                self.conv = mx.concatenate(
-                    [self.conv[:, tokens_to_cache:, :], cache_update], axis=1
-                )
-            else:
-                self.conv = cache_update
-
         result = mx.concatenate([self.conv, x], axis=1)
         result = mx.pad(result, [(0, 0), (0, padding), (0, 0)])
+
+        # dropped frames come again with the next chunk, so they are not history
+        if S > self.cache_drop_size:
+            history = mx.concatenate(
+                [self.conv, x[:, : S - self.cache_drop_size, :]], axis=1
+            )
+            self.conv = history[:, -padding:, :]
 
         return result

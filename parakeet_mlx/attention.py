@@ -232,6 +232,9 @@ class RelPositionMultiHeadLocalAttention(RelPositionMultiHeadAttention):
         mask = mx.expand_dims(mx.expand_dims(mask, 1), -1)
         float_mask = mx.where(mask, -mx.inf, 0.0).astype(matrix_ac.dtype)
         ones = mx.ones_like(float_mask)
+        # cached keys come before the ones in the mask, and are all valid
+        cached = k.shape[2] - q.shape[2]
+        float_mask = mx.pad(float_mask, [(0, 0), (0, 0), (cached, 0), (0, 0)])
         d_mask = self.matmul_qk(ones, float_mask, w)
 
         scores = scores + d_mask
