@@ -179,6 +179,8 @@ class ConformerBlock(nn.Module):
             )
         )
 
+        # share the linear layers, as they can be quantized
+        new_attn.update_modules(self.self_attn.leaf_modules())
         new_attn.load_weights(tree_flatten(self.self_attn.parameters()))
 
         self.self_attn = new_attn
