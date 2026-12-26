@@ -451,6 +451,7 @@ def transcribe(
     if verbose:
         print("Decoding config being used:", decoding_config)
 
+    failed = False
     with Progress(
         SpinnerColumn(),
         TextColumn("[progress.description]{task.description}"),
@@ -524,11 +525,13 @@ def transcribe(
                                 f"[green]Saved {fmt.upper()}:[/green] {output_filepath.absolute()}"
                             )
                     except Exception as e:
+                        failed = True
                         print(
                             f"[bold red]Error writing output file {output_filepath}:[/bold red] {e}"
                         )
 
             except Exception as e:
+                failed = True
                 print(f"[bold red]Error transcribing file {audio_path}:[/bold red] {e}")
 
             progress.update(task, total=total_files, completed=i + 1)
@@ -536,6 +539,9 @@ def transcribe(
     print(
         f"\n[bold green]{model.removeprefix('mlx-community/')} transcription complete.[/bold green] Outputs saved in '{output_dir.resolve()}'."
     )
+
+    if failed:
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":
