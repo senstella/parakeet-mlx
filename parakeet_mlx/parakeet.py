@@ -158,7 +158,8 @@ class BaseParakeet(nn.Module):
                 between chunks.
             overlap_duration (float, optional):
                 Overlap between consecutive chunks in seconds. Only used when
-                chunk_duration is specified. Defaults to 15.0.
+                chunk_duration is specified, and must be shorter than it.
+                Defaults to 15.0.
             chunk_callback (Callable, optional):
                 A function to call when each chunk is processed. The callback
                 is called with (current_position, total_position) arguments
@@ -187,6 +188,11 @@ class BaseParakeet(nn.Module):
 
         chunk_samples = int(chunk_duration * self.preprocessor_config.sample_rate)
         overlap_samples = int(overlap_duration * self.preprocessor_config.sample_rate)
+        if overlap_samples >= chunk_samples:
+            raise ValueError(
+                f"overlap_duration ({overlap_duration}s) must be shorter than "
+                f"chunk_duration ({chunk_duration}s)"
+            )
 
         all_tokens = []
 
