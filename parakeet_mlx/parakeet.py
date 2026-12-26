@@ -1261,6 +1261,8 @@ class StreamingParakeet:
 
     audio_buffer: mx.array
     mel_buffer: Optional[mx.array]
+    mel_times: list[float]  # position of each mel_buffer frame in the stream (seconds)
+    consumed_samples: int
     decoder_hidden: Optional[tuple[mx.array, mx.array, Any]] = None
     last_token: Optional[int] = None
 
@@ -1294,6 +1296,8 @@ class StreamingParakeet:
 
         self.audio_buffer = mx.array([])
         self.mel_buffer = None
+        self.mel_times = []
+        self.consumed_samples = 0
         self.finalized_tokens = []
         self.draft_tokens = []
 
@@ -1361,9 +1365,19 @@ class StreamingParakeet:
         else:
             self.mel_buffer = mx.concat([self.mel_buffer, mel], axis=1)
 
+        # stft gives one frame more than the audio covers on every call,
+        # so counting frames alone would drift
+        self.mel_times.extend(
+            (self.consumed_samples + i * self.model.preprocessor_config.hop_length)
+            / self.model.preprocessor_config.sample_rate
+            for i in range(mel.shape[1])
+        )
+
+        buffered_samples = len(self.audio_buffer)
         self.audio_buffer = self.audio_buffer[
             (mel.shape[1] * self.model.preprocessor_config.hop_length) :
         ]
+        self.consumed_samples += buffered_samples - len(self.audio_buffer)
 
         features, lengths = self.model.encoder(
             self.mel_buffer[
@@ -1378,6 +1392,7 @@ class StreamingParakeet:
         )
         mx.eval(features, lengths)
         length = int(lengths[0])
+        step_times = self.mel_times[:: self.model.encoder_config.subsampling_factor]
 
         # cache will automatically dropped in cache level
         leftover = self.mel_buffer.shape[1] - (
@@ -1389,6 +1404,7 @@ class StreamingParakeet:
                 self.drop_size * self.model.encoder_config.subsampling_factor + leftover
             ) :,
         ]
+        self.mel_times = self.mel_times[-self.mel_buffer.shape[1] :]
 
         # we decode in two phase
         # first phase: finalized region decode
@@ -1419,9 +1435,6 @@ class StreamingParakeet:
                 [self.decoder_hidden],
                 config=self.decoding_config,
             )
-
-            self.finalized_tokens.extend(finalized_tokens[0])
-            self.draft_tokens = draft_tokens[0]
         elif isinstance(self.model, ParakeetCTC):
             finalized_tokens = self.model.decode(
                 features, mx.array([finalized_length]), config=self.decoding_config
@@ -1436,8 +1449,17 @@ class StreamingParakeet:
                 ),
                 config=self.decoding_config,
             )
-
-            self.finalized_tokens.extend(finalized_tokens[0])
-            self.draft_tokens = draft_tokens[0]
         else:
             raise NotImplementedError("This model does not support real-time decoding")
+
+        self._align_tokens(finalized_tokens[0], step_times)
+        self._align_tokens(draft_tokens[0], step_times[finalized_length:])
+
+        self.finalized_tokens.extend(finalized_tokens[0])
+        self.draft_tokens = draft_tokens[0]
+
+    def _align_tokens(self, tokens: list[AlignedToken], step_times: list[float]):
+        """Makes timestamps relative to the start of the stream instead of the decoded features"""
+        for token in tokens:
+            token.start = step_times[round(token.start / self.model.time_ratio)]
+            token.end = token.start + token.duration
