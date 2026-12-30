@@ -60,6 +60,7 @@ def tokens_to_sentences(
 ) -> list[AlignedSentence]:
     sentences = []
     current_tokens: list[AlignedToken] = []
+    has_spaces = any(" " in t.text for t in tokens)
 
     for idx, token in enumerate(tokens):
         current_tokens.append(token)
@@ -90,8 +91,13 @@ def tokens_to_sentences(
             and (idx != len(tokens) - 1)
             and (tokens[idx + 1].start - token.end >= config.silence_gap)
         )
-        is_over_duration = (config.max_duration is not None) and (
-            token.end - current_tokens[0].start >= config.max_duration
+        is_over_duration = (
+            (config.max_duration is not None)
+            and (token.end - current_tokens[0].start >= config.max_duration)
+            # wait for the end of the word, unless the text has no spaces (e.g. CJK)
+            and (
+                not has_spaces or idx == len(tokens) - 1 or " " in tokens[idx + 1].text
+            )
         )
 
         if is_punctuation or is_word_limit or is_long_silence or is_over_duration:
